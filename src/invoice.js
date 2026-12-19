@@ -176,3 +176,82 @@ export function verifyPayment(invoice, transaction, operations) {
     checks,
   };
 }
+
+function matchingPaymentOps(invoice, operations) {
+  return (operations ?? []).filter((op) => {
+    if (op.type !== "payment" || op.to !== invoice.destination) return false;
+    if (!invoice.assetIssuer) return op.asset_type === "native";
+    return (
+      (op.asset_type === "credit_alphanum4" || op.asset_type === "credit_alphanum12") &&
+      op.asset_code === invoice.assetCode &&
+      op.asset_issuer === invoice.assetIssuer
+    );
+  });
+}
+
+/**
+ * Aggregate verification for split/installment payments: several successful
+ * transactions carrying the same MEMO_HASH commitment are summed until they
+ * reach the exact invoice amount. Duplicate tx hashes count once, payments
+ * after expiry are reported as `lateAmount` but never counted toward the
+ * total, and wrong-memo/failed transactions are ignored. Entries are
+ * `{ transaction, operations }` pairs as returned by Horizon.
+ */
+export function verifyPayments(invoice, entries) {
+  const seen = new Set();
+  const counted = [];
+  let paidStroops = 0n;
+  let lateStroops = 0n;
+  for (const { transaction, operations } of entries ?? []) {
+    if (!transaction?.hash || seen.has(transaction.hash)) continue;
+    seen.add(transaction.hash);
+    if (transaction.successful !== true) continue;
+    if (transaction.memo_type !== "hash" || transaction.memo !== invoice.memoHashBase64) continue;
+    const ops = matchingPaymentOps(invoice, operations);
+    if (ops.length === 0) continue;
+    const amountStroops = ops.reduce(
+      (sum, op) => sum + parseAmountToStroops(String(op.amount)),
+      0n,
+    );
+    const paidAt = transaction.created_at ?? null;
+    const late =
+      invoice.expiresAt && (paidAt === null || Date.parse(paidAt) > Date.parse(invoice.expiresAt));
+    if (late) {
+      lateStroops += amountStroops;
+      continue;
+    }
+    paidStroops += amountStroops;
+    counted.push({
+      txHash: transaction.hash,
+      amount: stroopsToAmount(amountStroops),
+      paidAt,
+      payer: ops[0]?.from ?? transaction.source_account ?? null,
+    });
+  }
+  const expectedStroops = BigInt(invoice.amountStroops);
+  const checks = {
+    invoiceIntegrity: verifyInvoiceIntegrity(invoice),
+    destinationPaid: counted.length > 0,
+    amountExact: paidStroops === expectedStroops,
+    notExpired: counted.length > 0 || lateStroops === 0n,
+  };
+  const paid = Object.values(checks).every(Boolean);
+  const remainingStroops = expectedStroops > paidStroops ? expectedStroops - paidStroops : 0n;
+  return {
+    status: paid ? "paid" : "unpaid",
+    invoiceId: invoice.invoiceId,
+    destination: invoice.destination,
+    expectedAmount: invoice.amount,
+    paidAmount: stroopsToAmount(paidStroops),
+    remainingAmount: stroopsToAmount(remainingStroops),
+    lateAmount: stroopsToAmount(lateStroops),
+    differenceStroops: (paidStroops - expectedStroops).toString(),
+    asset: invoice.asset ?? "XLM",
+    network: invoice.network,
+    txHash: counted[counted.length - 1]?.txHash ?? null,
+    txHashes: counted.map((p) => p.txHash),
+    payments: counted,
+    paidAt: counted[counted.length - 1]?.paidAt ?? null,
+    checks,
+  };
+}
