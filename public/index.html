@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitReceipt — verifiable Stellar invoices</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 44rem; padding: 0 1rem; line-height: 1.5; }
+  label { display: block; margin-top: 1rem; font-weight: 600; }
+  input, textarea { width: 100%; padding: .6rem; margin-top: .25rem; box-sizing: border-box; }
+  button { margin-top: 1rem; padding: .7rem 1.2rem; font-size: 1rem; cursor: pointer; }
+  pre { background: #111; color: #eee; padding: 1rem; overflow-x: auto; border-radius: .5rem; }
+</style>
+</head>
+<body>
+<h1>🛰️ OrbitReceipt</h1>
+<p>Create a Stellar payment request whose amount, destination and description are
+committed on-chain as a <code>MEMO_HASH</code>. Anyone can later verify the payment
+from Horizon alone and get a receipt — no database, no custody, no private keys.</p>
+
+<form id="form">
+  <label>Destination account (G…)
+    <input name="destination" required placeholder="G..." autocomplete="off">
+  </label>
+  <label>Amount
+    <input name="amount" required inputmode="decimal" placeholder="1.5">
+  </label>
+  <label>Asset code (blank = XLM, e.g. USDC)
+    <input name="assetCode" placeholder="USDC" autocomplete="off">
+  </label>
+  <label>Asset issuer (G…, required for issued assets)
+    <input name="assetIssuer" placeholder="G..." autocomplete="off">
+  </label>
+  <label>Description
+    <textarea name="description" rows="2" placeholder="Logo design, invoice #42"></textarea>
+  </label>
+  <button type="submit">Create invoice</button>
+</form>
+<pre id="out" hidden></pre>
+
+<script>
+document.getElementById("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.target));
+  const res = await fetch("/invoices", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ destination: data.destination, amount: data.amount, description: data.description, network: "testnet", ...(data.assetCode ? { asset: { code: data.assetCode, issuer: data.assetIssuer } } : {}) }),
+  });
+  const body = await res.json();
+  const out = document.getElementById("out");
+  out.hidden = false;
+  out.textContent = JSON.stringify(body, null, 2);
+});
+</script>
+</body>
+</html>
