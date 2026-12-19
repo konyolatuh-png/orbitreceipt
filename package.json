@@ -1,1 +1,20 @@
-{"dependencies":{"@stellar/stellar-sdk":"^17.5.0"},"description":"Verifiable Stellar payment requests and receipts for freelancers, small sellers, and AI agents.","engines":{"node":">=20"},"license":"MIT","name":"orbit-receipt","private":true,"scripts":{"cli":"node src/cli.js","demo:testnet":"node scripts/demo-testnet.js","start":"node src/server.js","test":"node --test"},"type":"module","version":"0.1.0"}
+{
+  "dependencies": {
+    "@stellar/stellar-sdk": "^17.5.0"
+  },
+  "description": "Verifiable Stellar payment requests and receipts for freelancers, small sellers, and AI agents.",
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "name": "orbit-receipt",
+  "private": true,
+  "scripts": {
+    "cli": "node src/cli.js",
+    "demo:testnet": "node scripts/demo-testnet.js",
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "type": "module",
+  "version": "0.2.0"
+}

@@ -32,6 +32,6 @@ straight to the merchant's account; OrbitReceipt never holds keys.
 - Explorer: https://stellar.expert/explorer/testnet/tx/99899da6714365c0f4ba8fb39042c7badbec78b4ae2e2e927332dd6ea176f855
 - 1.5 XLM invoice verified `paid`, all checks green; see `demo-evidence.json`.
 
-**Honest limitations:** issued-asset flow unit-tested (10/10 tests incl. replay
-registry and payment auto-find) but on-chain demo is XLM, unsigned SEP-7 URI, replay registry is
+**Honest limitations:** issued-asset flow unit-tested (11/11 tests incl. replay
+registry, payment auto-find and split/installment aggregation) but on-chain demo is XLM, unsigned SEP-7 URI, replay registry is
 opt-in single-process JSON, mainnet path implemented but only testnet-verified.

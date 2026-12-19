@@ -47,7 +47,7 @@ Requires Node.js ≥ 20.
 
 ```bash
 npm install
-npm test            # 10 unit tests: amounts, commitment, paid/underpaid/expired, issued assets, replay registry, payment auto-find
+npm test            # 11 unit tests: amounts, commitment, paid/underpaid/expired, issued assets, replay registry, payment auto-find, split payments
 npm run demo:testnet  # full testnet payment + verification, writes demo-evidence.json
 npm start           # web UI + API on http://localhost:8787
 ```
@@ -64,7 +64,9 @@ node src/cli.js verify --invoice invoice.json --tx <64-hex-tx-hash>
 # add --registry consumed.json for replay protection (exit 3 on replay)
 node src/cli.js verify --invoice invoice.json --tx <64-hex-tx-hash> --registry consumed.json
 # No tx hash from the payer? find scans the destination account on Horizon
-# for this invoice's MEMO_HASH and verifies the match (exit 0 paid / 2 unpaid):
+# for this invoice's MEMO_HASH and verifies in aggregate — split/installment
+# payments with the same memo sum to the total, duplicates count once,
+# late installments are reported but never counted (exit 0 paid / 2 unpaid):
 node src/cli.js find --invoice invoice.json [--registry consumed.json]
 ```
 
