@@ -11,6 +11,7 @@ import {
   stroopsToAmount,
   verifyInvoiceIntegrity,
   verifyPayment,
+  verifyPayments,
 } from "../src/invoice.js";
 
 const DESTINATION = "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7";
@@ -218,4 +219,43 @@ test("findPayment reports unpaid when no memo matches or account is new", async 
 
 test("invalid destination is rejected", () => {
   assert.throws(() => createInvoice({ destination: "not-an-account", amount: "1" }), /Stellar account id/);
+});
+
+test("split payments sum to the invoice total; duplicates and late installments do not count", () => {
+  const invoice = createInvoice({
+    destination: DESTINATION,
+    amount: "3",
+    invoiceId: "inv-split",
+    expiresAt: "2026-12-25T00:00:00Z",
+  });
+  const installment = (hash, amount, createdAt) =>
+    paidFixture(invoice, {
+      transaction: { hash, created_at: createdAt },
+      operations: [
+        { type: "payment", from: PAYER, to: DESTINATION, asset_type: "native", amount },
+      ],
+    });
+  const first = installment("1".repeat(64), "1.25", "2026-12-20T00:00:00Z");
+  const second = installment("2".repeat(64), "1.75", "2026-12-21T00:00:00Z");
+  const late = installment("3".repeat(64), "3", "2026-12-26T00:00:00Z");
+  const wrongMemo = paidFixture(invoice, {
+    transaction: { hash: "4".repeat(64), memo: "AAAA" },
+  });
+
+  const partial = verifyPayments(invoice, [first]);
+  assert.equal(partial.status, "unpaid");
+  assert.equal(partial.paidAmount, "1.25");
+  assert.equal(partial.remainingAmount, "1.75");
+
+  const settled = verifyPayments(invoice, [first, second, first, wrongMemo]);
+  assert.equal(settled.status, "paid");
+  assert.equal(settled.paidAmount, "3");
+  assert.equal(settled.remainingAmount, "0");
+  assert.deepEqual(settled.txHashes, ["1".repeat(64), "2".repeat(64)]);
+
+  const onlyLate = verifyPayments(invoice, [late]);
+  assert.equal(onlyLate.status, "unpaid");
+  assert.equal(onlyLate.paidAmount, "0");
+  assert.equal(onlyLate.lateAmount, "3");
+  assert.equal(onlyLate.checks.notExpired, false);
 });
