@@ -154,6 +154,27 @@ function matchingPaymentOps(invoice, operations) {
 }
 
 /**
+ * Classify how much of the invoice total has actually arrived, independent of
+ * the strict `status` (which stays "paid" only for an exact, in-time,
+ * memo-matching settlement so the replay registry can never consume an
+ * overpayment as if it were exact). `refundDueAmount` is the excess a
+ * merchant/agent should return to the payer on an overpayment.
+ */
+export function settlementFields(paidStroops, expectedStroops) {
+  const paid = BigInt(paidStroops);
+  const expected = BigInt(expectedStroops);
+  const overpaidStroops = paid > expected ? paid - expected : 0n;
+  const remainingStroops = expected > paid ? expected - paid : 0n;
+  return {
+    settlement:
+      paid === 0n ? "none" : paid < expected ? "partial" : paid === expected ? "exact" : "overpaid",
+    remainingAmount: stroopsToAmount(remainingStroops),
+    overpaidAmount: stroopsToAmount(overpaidStroops),
+    refundDueAmount: stroopsToAmount(overpaidStroops),
+  };
+}
+
+/**
  * Pure verification of a Horizon transaction + its operations against an
  * invoice. Returns a receipt object; never trusts a client-supplied status.
  */
@@ -183,6 +204,7 @@ export function verifyPayment(invoice, transaction, operations) {
     destination: invoice.destination,
     expectedAmount: invoice.amount,
     paidAmount: stroopsToAmount(paidStroops),
+    ...settlementFields(paidStroops, expectedStroops),
     differenceStroops: (paidStroops - expectedStroops).toString(),
     asset: invoice.asset ?? "XLM",
     network: invoice.network,
@@ -243,14 +265,13 @@ export function verifyPayments(invoice, entries) {
     notExpired: counted.length > 0 || lateStroops === 0n,
   };
   const paid = Object.values(checks).every(Boolean);
-  const remainingStroops = expectedStroops > paidStroops ? expectedStroops - paidStroops : 0n;
   return {
     status: paid ? "paid" : "unpaid",
     invoiceId: invoice.invoiceId,
     destination: invoice.destination,
     expectedAmount: invoice.amount,
     paidAmount: stroopsToAmount(paidStroops),
-    remainingAmount: stroopsToAmount(remainingStroops),
+    ...settlementFields(paidStroops, expectedStroops),
     lateAmount: stroopsToAmount(lateStroops),
     differenceStroops: (paidStroops - expectedStroops).toString(),
     asset: invoice.asset ?? "XLM",
