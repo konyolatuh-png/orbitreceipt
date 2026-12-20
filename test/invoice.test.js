@@ -303,3 +303,35 @@ test("path payments settle an invoice in the destination asset", () => {
   assert.equal(shortReceipt.remainingAmount, "0.0000001");
   assert.equal(shortReceipt.viaPathPayment, true);
 });
+
+test("overpayment is classified with a refund-due amount, never as exact paid", () => {
+  const invoice = createInvoice({ destination: DESTINATION, amount: "3", invoiceId: "inv-over" });
+  const over = paidFixture(invoice, {
+    operations: [
+      { type: "payment", from: PAYER, to: DESTINATION, asset_type: "native", amount: "3.5" },
+    ],
+  });
+  const single = verifyPayment(invoice, over.transaction, over.operations);
+  assert.equal(single.status, "unpaid"); // strict: only exact settles / consumes registry
+  assert.equal(single.settlement, "overpaid");
+  assert.equal(single.paidAmount, "3.5");
+  assert.equal(single.remainingAmount, "0");
+  assert.equal(single.overpaidAmount, "0.5");
+  assert.equal(single.refundDueAmount, "0.5");
+
+  const aggregate = verifyPayments(invoice, [over]);
+  assert.equal(aggregate.settlement, "overpaid");
+  assert.equal(aggregate.refundDueAmount, "0.5");
+
+  const partial = verifyPayments(invoice, [
+    paidFixture(invoice, {
+      transaction: { hash: "7".repeat(64) },
+      operations: [
+        { type: "payment", from: PAYER, to: DESTINATION, asset_type: "native", amount: "1" },
+      ],
+    }),
+  ]);
+  assert.equal(partial.settlement, "partial");
+  assert.equal(partial.refundDueAmount, "0");
+  assert.equal(verifyPayments(invoice, []).settlement, "none");
+});
