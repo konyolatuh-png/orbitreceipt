@@ -128,6 +128,31 @@ export function verifyInvoiceIntegrity(invoice) {
   return expected.toString("hex") === memoHashHex && expected.toString("base64") === memoHashBase64;
 }
 
+const PAYMENT_OP_TYPES = new Set([
+  "payment",
+  // Path payments let the payer spend a different asset while the merchant
+  // still receives exactly the invoice asset: Horizon reports the
+  // destination asset/amount on the operation, which is what we match.
+  "path_payment_strict_receive",
+  "path_payment_strict_send",
+]);
+
+export function isPathPaymentOp(op) {
+  return op?.type === "path_payment_strict_receive" || op?.type === "path_payment_strict_send";
+}
+
+function matchingPaymentOps(invoice, operations) {
+  return (operations ?? []).filter((op) => {
+    if (!PAYMENT_OP_TYPES.has(op.type) || op.to !== invoice.destination) return false;
+    if (!invoice.assetIssuer) return op.asset_type === "native";
+    return (
+      (op.asset_type === "credit_alphanum4" || op.asset_type === "credit_alphanum12") &&
+      op.asset_code === invoice.assetCode &&
+      op.asset_issuer === invoice.assetIssuer
+    );
+  });
+}
+
 /**
  * Pure verification of a Horizon transaction + its operations against an
  * invoice. Returns a receipt object; never trusts a client-supplied status.
@@ -139,15 +164,7 @@ export function verifyPayment(invoice, transaction, operations) {
     memoMatches:
       transaction?.memo_type === "hash" && transaction?.memo === invoice.memoHashBase64,
   };
-  const payments = (operations ?? []).filter((op) => {
-    if (op.type !== "payment" || op.to !== invoice.destination) return false;
-    if (!invoice.assetIssuer) return op.asset_type === "native";
-    return (
-      (op.asset_type === "credit_alphanum4" || op.asset_type === "credit_alphanum12") &&
-      op.asset_code === invoice.assetCode &&
-      op.asset_issuer === invoice.assetIssuer
-    );
-  });
+  const payments = matchingPaymentOps(invoice, operations);
   const paidStroops = payments.reduce(
     (sum, op) => sum + parseAmountToStroops(String(op.amount)),
     0n,
@@ -173,20 +190,9 @@ export function verifyPayment(invoice, transaction, operations) {
     ledger: transaction?.ledger ?? null,
     paidAt,
     payer: payments[0]?.from ?? transaction?.source_account ?? null,
+    viaPathPayment: payments.some(isPathPaymentOp),
     checks,
   };
-}
-
-function matchingPaymentOps(invoice, operations) {
-  return (operations ?? []).filter((op) => {
-    if (op.type !== "payment" || op.to !== invoice.destination) return false;
-    if (!invoice.assetIssuer) return op.asset_type === "native";
-    return (
-      (op.asset_type === "credit_alphanum4" || op.asset_type === "credit_alphanum12") &&
-      op.asset_code === invoice.assetCode &&
-      op.asset_issuer === invoice.assetIssuer
-    );
-  });
 }
 
 /**
@@ -226,6 +232,7 @@ export function verifyPayments(invoice, entries) {
       amount: stroopsToAmount(amountStroops),
       paidAt,
       payer: ops[0]?.from ?? transaction.source_account ?? null,
+      viaPathPayment: ops.some(isPathPaymentOp),
     });
   }
   const expectedStroops = BigInt(invoice.amountStroops);
@@ -251,6 +258,7 @@ export function verifyPayments(invoice, entries) {
     txHash: counted[counted.length - 1]?.txHash ?? null,
     txHashes: counted.map((p) => p.txHash),
     payments: counted,
+    viaPathPayment: counted.some((p) => p.viaPathPayment),
     paidAt: counted[counted.length - 1]?.paidAt ?? null,
     checks,
   };
