@@ -47,7 +47,7 @@ Requires Node.js ≥ 20.
 
 ```bash
 npm install
-npm test            # 11 unit tests: amounts, commitment, paid/underpaid/expired, issued assets, replay registry, payment auto-find, split payments
+npm test            # 12 unit tests: amounts, commitment, paid/underpaid/expired, issued assets, replay registry, payment auto-find, split payments, path payments
 npm run demo:testnet  # full testnet payment + verification, writes demo-evidence.json
 npm start           # web UI + API on http://localhost:8787
 ```
@@ -107,6 +107,12 @@ curl -X POST localhost:8787/find -H 'content-type: application/json' \
   and verification rejects native or lookalike-issuer payments for an
   issued-asset invoice. On-chain evidence above is XLM; issued-asset flow is
   unit-tested, not yet demoed on testnet.
+- **Path payments settle invoices too.** If the payer spends a different
+  asset via `path_payment_strict_receive`/`path_payment_strict_send`, the
+  merchant still receives exactly the invoice asset; Horizon reports the
+  destination asset/amount on the operation, and that is what verification
+  matches (receipt flags `viaPathPayment`). Unit-tested; the on-chain demo
+  above is a plain XLM payment.
 - **Replay protection is opt-in.** Verification itself is stateless; enable
   the file-backed registry (`--registry` on the CLI, `ORBITRECEIPT_REGISTRY`
   on the server) so one payment cannot settle the same invoice twice. It is
