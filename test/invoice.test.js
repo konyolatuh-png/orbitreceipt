@@ -259,3 +259,47 @@ test("split payments sum to the invoice total; duplicates and late installments 
   assert.equal(onlyLate.lateAmount, "3");
   assert.equal(onlyLate.checks.notExpired, false);
 });
+
+test("path payments settle an invoice in the destination asset", () => {
+  // Payer spends XLM, merchant receives exactly 25 USDC via the Stellar DEX:
+  // Horizon reports the destination asset/amount on the path-payment op.
+  const invoice = createInvoice({
+    destination: DESTINATION,
+    amount: "25",
+    invoiceId: "inv-path",
+    asset: { code: "USDC", issuer: PAYER },
+  });
+  const pathPaid = paidFixture(invoice, {
+    operations: [{
+      type: "path_payment_strict_receive", from: PAYER, to: DESTINATION,
+      asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: PAYER,
+      amount: "25", source_asset_type: "native", source_amount: "140.5",
+    }],
+  });
+  const receipt = verifyPayment(invoice, pathPaid.transaction, pathPaid.operations);
+  assert.equal(receipt.status, "paid");
+  assert.equal(receipt.viaPathPayment, true);
+
+  // A path payment delivering a lookalike asset, or the wrong amount, must not settle it.
+  const lookalike = paidFixture(invoice, {
+    transaction: { hash: "5".repeat(64) },
+    operations: [{
+      type: "path_payment_strict_send", from: PAYER, to: DESTINATION,
+      asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: DESTINATION,
+      amount: "25", source_asset_type: "native", source_amount: "140.5",
+    }],
+  });
+  assert.equal(verifyPayment(invoice, lookalike.transaction, lookalike.operations).status, "unpaid");
+  const short = paidFixture(invoice, {
+    transaction: { hash: "6".repeat(64) },
+    operations: [{
+      type: "path_payment_strict_receive", from: PAYER, to: DESTINATION,
+      asset_type: "credit_alphanum4", asset_code: "USDC", asset_issuer: PAYER,
+      amount: "24.9999999", source_asset_type: "native", source_amount: "140",
+    }],
+  });
+  const shortReceipt = verifyPayments(invoice, [short]);
+  assert.equal(shortReceipt.status, "unpaid");
+  assert.equal(shortReceipt.remainingAmount, "0.0000001");
+  assert.equal(shortReceipt.viaPathPayment, true);
+});
