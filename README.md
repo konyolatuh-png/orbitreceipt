@@ -47,7 +47,7 @@ Requires Node.js ≥ 20.
 
 ```bash
 npm install
-npm test            # 12 unit tests: amounts, commitment, paid/underpaid/expired, issued assets, replay registry, payment auto-find, split payments, path payments
+npm test            # 13 unit tests: amounts, commitment, paid/underpaid/expired, issued assets, replay registry, payment auto-find, split payments, path payments, overpayment/refund-due
 npm run demo:testnet  # full testnet payment + verification, writes demo-evidence.json
 npm start           # web UI + API on http://localhost:8787
 ```
@@ -113,6 +113,12 @@ curl -X POST localhost:8787/find -H 'content-type: application/json' \
   destination asset/amount on the operation, and that is what verification
   matches (receipt flags `viaPathPayment`). Unit-tested; the on-chain demo
   above is a plain XLM payment.
+- **Overpayment is explicit, never silently "paid".** Receipts carry a
+  `settlement` classification (`none` / `partial` / `exact` / `overpaid`)
+  plus `remainingAmount`, `overpaidAmount` and `refundDueAmount`, so a
+  merchant/agent knows exactly what excess to return to the payer. The strict
+  `status` stays `paid` only for an exact settlement, so the replay registry
+  can never consume an overpayment as if it were exact.
 - **Replay protection is opt-in.** Verification itself is stateless; enable
   the file-backed registry (`--registry` on the CLI, `ORBITRECEIPT_REGISTRY`
   on the server) so one payment cannot settle the same invoice twice. It is
